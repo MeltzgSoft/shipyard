@@ -23,6 +23,9 @@
             [shipyard.bulk-orientation.handlers :as bulk]
             [shipyard.paint.preparation :as paint-preparation]
             [shipyard.preparation.routes :as preparation-routes]
+            [shipyard.preparation :as preparation]
+            [shipyard.stand.transforms :as stand]
+            [shipyard.part-browser.variants :as part-variants]
             [shipyard.preparation.transport :as preparation-transport]
             [shipyard.part-browser.navigation :as navigation]
             [shipyard.catalog.db :as db]
@@ -116,12 +119,15 @@
   (fs/file (index/root! library) id (index/name-of source)))
 
 (defn- with-navigation [{:keys [workspace catalog] :as deps} part]
-  (if-not workspace part
-          (let [{:keys [filters part-order]} (workspace/workspace! workspace :browse)
-                available (db/listing! catalog)
-                ids (filterv #(db/part available %) (or part-order (mapv :part/id (bulk/filtered-parts! deps filters))))]
-            (workspace/update-workspace! workspace :browse assoc :part-order ids)
-            (assoc part :part/navigation (navigation/neighbors ids (:part/id part))))))
+  (let [part (cond-> part
+               (stand/sized? (:part/mounts part))
+               (assoc :part/stand-previews (filterv #(= (:part/id part) (:owner %)) (part-variants/files! catalog))))]
+    (if-not workspace part
+            (let [{:keys [filters part-order]} (workspace/workspace! workspace :browse)
+                  available (db/listing! catalog)
+                  ids (filterv #(db/part available %) (or part-order (mapv :part/id (bulk/filtered-parts! deps filters))))]
+              (workspace/update-workspace! workspace :browse assoc :part-order ids)
+              (assoc part :part/navigation (navigation/neighbors ids (:part/id part)))))))
 
 (defn- ready
   "Send mesh metadata after the swap, when the body-carried region mask is
@@ -408,6 +414,61 @@
         (and cut? (nil? indices)) {:error "The source mesh changed. Pick the mount face again before generating cuts."}
         :else (assoc result :mounts (if mirrored (wizard/replace-mount mounts mirrored) mounts))))))
 
+(defn- stand-save-pending [part-id resource]
+  (htmx/fragment
+   [:div.detail__poll {:data-viewport-pending true :data-stand-saving true
+                       :hx-get (str "/mounts/save/status?part-id=" (urls/encode-id part-id) "&resource=" resource)
+                       :hx-trigger "load delay:400ms" :hx-target "#detail" :hx-sync "this:drop"}
+    [:p "Saving mount and preparing stand sizing for every variant…"]]))
+
+(defn- perform-mount-save! [deps part-id mounts revision params]
+  (try
+    (pitting/save! deps part-id mounts revision)
+    {:value {:saved? true}}
+    (catch Exception error
+      {:value {:error (str "Could not save mounts: " (ex-message error)) :params params}})))
+
+(defn- mount-save-result! [deps part-id result]
+  (if-let [error (:error result)]
+    (let [part (:part (db/part-context! (:catalog deps) part-id))]
+      (mount-error-response! deps part-id error {}
+                             (if-let [params (:params result)]
+                               {:preview (wizard/error-preview part params error)}
+                               {:error error})))
+    (mount-response! deps part-id {:clear-preview nil})))
+
+(defn- persist-mounts! [{:keys [preparation workspace library] :as deps} part mounts params]
+  (let [part-id (:part/id part)]
+    (if (and preparation (or (stand/sized? mounts) (stand/sized? (:part/mounts part))))
+      (let [context (when workspace (workspace/active-context! workspace))
+            prepared (preparation/request! preparation
+                                           {:key [:stand-save part-id context (str (random-uuid))]
+                                            :part-id part-id :mesh-key (index/mesh-key! library part-id)
+                                            :retained-bytes (* 4 (count (pr-str [mounts params])))
+                                            :run! perform-mount-save!
+                                            :args [deps part-id mounts (:part/revision part) params]})]
+        (if (= :failed (:state prepared))
+          (mount-save-result! deps part-id {:error (:message prepared) :params params})
+          (stand-save-pending part-id (:resource prepared))))
+      (mount-save-result! deps part-id (:value (perform-mount-save! deps part-id mounts (:part/revision part) params))))))
+
+(defn- stand-save-status! [{:keys [preparation workspace] :as deps} {:keys [params]}]
+  (let [part-id (get params "part-id")
+        resource (get params "resource")
+        entry (preparation/status! preparation resource)
+        [feature owner context] (:key entry)
+        selected? (or (nil? workspace)
+                      (and (= part-id (:selection (workspace/workspace! workspace :browse)))
+                           (= :part (:view (workspace/workspace! workspace :browse)))))
+        current? (or (nil? workspace) (= context (workspace/active-context! workspace)))]
+    (cond
+      (not selected?) {:status 204 :body ""}
+      (and entry (or (not= :stand-save feature) (not= owner part-id) (not current?))) {:status 204 :body ""}
+      (nil? entry) (mount-save-result! deps part-id {:error "The source changed or the save result expired. Reopen the part to check the saved mount."})
+      (= :ready (:state entry)) (mount-save-result! deps part-id (:value entry))
+      (= :failed (:state entry)) (mount-save-result! deps part-id {:error (:message entry)})
+      :else (stand-save-pending part-id resource))))
+
 (defn- save-mount!
   [{:keys [catalog library cache] :as deps} {:keys [params]}]
   (let [part-id (get params "part-id")
@@ -441,13 +502,7 @@
                               :part-id part-id
                               :mesh-key (index/mesh-key! library part-id)}}
                  {:preview (wizard/error-preview part params error)}))
-              (try
-                (pitting/save! deps part-id (:mounts result) (:part/revision part))
-                (mount-response! deps part-id {:clear-preview nil})
-                (catch Exception e
-                  (let [error (str "Could not save mounts or regenerate the pitted STL: " (.getMessage e))]
-                    (mount-error-response! deps part-id error {}
-                                           {:preview (wizard/error-preview part params error)})))))))))))
+              (persist-mounts! deps part (:mounts result) params))))))))
 
 (defn- edit-mount!
   [{:keys [catalog library] :as deps} {:keys [params]}]
@@ -576,14 +631,7 @@
                                  {:error "No mount with that id exists."})
 
           :else
-          (try
-            (pitting/save! deps part-id (:mounts result) (:part/revision part))
-            (mount-response! deps part-id {:clear-preview nil})
-            (catch Exception e
-              (facet-error :mount-save-failed
-                           (str "Could not delete mounts or regenerate the pitted STL: " (.getMessage e))
-                           part-id
-                           500))))))))
+          (persist-mounts! deps part (:mounts result) nil))))))
 
 ;; --- settings ---------------------------------------------------------------
 
@@ -649,6 +697,9 @@
    ["/mounts" {:post {:handler (partial save-mount! deps)
                       :parameters {:form contracts/mount-form}
                       :responses contracts/html-responses}}]
+   ["/mounts/save/status" {:get {:handler (partial stand-save-status! deps)
+                                 :parameters {:query [:map [:part-id string?] [:resource [:string {:min 1 :max 80}]]]}
+                                 :responses contracts/html-responses}}]
    ["/mounts/edit" {:post {:handler (partial edit-mount! deps)
                            :parameters {:form contracts/mount-id-form}
                            :responses contracts/html-responses}}]

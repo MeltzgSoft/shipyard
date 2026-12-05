@@ -6,6 +6,7 @@
             [shipyard.export.geometry :as geometry]
             [shipyard.jobs :as jobs]
             [shipyard.library.index :as index]
+            [shipyard.library.sources :as sources]
             [shipyard.mesh.cache :as cache]
             [shipyard.paint.topology :as topology]
             [shipyard.wire :as wire])
@@ -18,14 +19,14 @@
         (let [{:keys [files database]} (db/snapshot! deps (:selection options) (:priority options))
               entry (or (some #(when (= part-id (:part-id %)) %) files)
                         (throw (ex-info "Choose a part in the current export inventory." {})))
-              source (db/source-path! (index/root! library) entry)
-              bytes (geometry/bytes! database (:parsed-diameter options) entry source)
+              source (sources/file! (index/root! library) entry)
+              bytes (geometry/bytes! deps database (:parsed-diameter options) entry source)
               temporary (fs/path (:directory exports) (str (random-uuid) ".stl"))]
           (try
             (Files/write temporary ^bytes bytes ^"[Ljava.nio.file.OpenOption;" (make-array java.nio.file.OpenOption 0))
             (let [key (:mesh-key (cache/ensure! cache (fs/file temporary)))
                   mesh (wire/decode (Files/readAllBytes (fs/path (cache/tier-file cache key 0))))]
-              (db/source-path! (index/root! library) entry)
+              (sources/file! (index/root! library) entry)
               {:mesh-key key :part-id part-id :topology (topology/encode mesh)})
             (finally (Files/deleteIfExists temporary))))))))
 
@@ -38,7 +39,7 @@
                    {:state :ready :kind :export
                     :path (db/export! deps (:selection options) (:priority options) (:directory options)
                                       (fn [{:keys [database]} entry source]
-                                        (geometry/bytes! database (:parsed-diameter options) entry source)))})
+                                        (geometry/bytes! deps database (:parsed-diameter options) entry source)))})
                  (catch Exception e {:state :failed :message (ex-message e)}))]
     (swap! (:state exports) #(if (= id (:id %)) (merge % result) %))))
 

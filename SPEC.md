@@ -522,7 +522,7 @@ compatibility.
 
 ```clojure
 {:mount/id      :port-1
- :mount/kind    :socket                  ; :socket, :plug, or :stand for export cuts
+ :mount/kind    :socket                  ; :socket, :plug, or :stand for socket cuts
  :mount/accepts #{:weapon}               ; sockets only
  :mount/pos     [-19.06 4.2 52.0]
  :mount/axis    [-1.0 0.0 0.0]           ; frame +Z, outward from the seat
@@ -628,17 +628,27 @@ Each ship directory contains `index.csv` recording its filenames, selected varia
 and quantities. Missing references or sources prevent export. Complete ZIPs
 publish atomically under unique filenames; failures leave no partial published ZIP.
 
-Stand mounts define a cylindrical socket opening, an outward axis,
-and positive inward depth in millimetres. They do not create assembly
-slots or require a stand model. An optional export diameter (0.1–100 mm) subtracts
-that cylinder from every required part with a stand mount. The cut preserves material
-beyond the authored depth; the depth is authored separately (0.1–100 mm). A blank export
-diameter preserves original geometry. Cylinder subtraction widens an existing hole
-but never fills material to shrink one. Preview model displays the actual chosen
-variant after the same subtraction used by export, one part at a time. The source
-STLs are never modified; unsupported, pitted and supported variants use their original
-source coordinates. Cutting requires a consistently wound closed mesh; invalid sources
-produce a recoverable error. Paint and assembly orientation do not alter exported STLs.
+Stand mounts define a cylindrical socket opening, an outward axis, an inward depth,
+and an optional saved diameter in millimetres (depth and diameter: 0.1–100 mm).
+They do not create assembly slots or require a stand model. Saving a diameter in
+mount authoring prepares resized geometry for every registered variant before
+committing the mount. Source STLs remain intact. A failed variant, stale source or
+revision conflict leaves the previous definitions and resized geometry active.
+
+The mount wizard previews the proposed cylinder; its saved-variant buttons open
+read-only previews of the actual cut geometry. Face selection and paint retain the
+original authoring mesh and its triangle identity. Physical cutters transfer by a
+validated rigid alignment to differently oriented variants, never by facet ordinal.
+Ambiguous or unsupported alignments produce a recoverable error.
+
+A blank export diameter uses each stand's saved diameter; a legacy stand without one
+leaves its original geometry unchanged. An explicit export diameter temporarily
+overrides every stand's saved diameter without changing the mount. Preview model
+uses the same variant geometry and sizing as export. Edits and overrides regenerate
+from originals, so a smaller saved diameter can undo a previous authored enlargement.
+Cylinder subtraction never fills an opening already present in the source STL and
+preserves material beyond the authored depth. Cutting requires consistently wound
+closed meshes. Paint and assembly orientation do not alter exported STLs.
 
 ### 8.5 Paint scheme
 

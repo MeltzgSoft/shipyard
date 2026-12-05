@@ -26,7 +26,7 @@
         directory (str (fs/path (:temp started) "exports"))
         selection #{[:class id] [:class id2]}
         write! (fn [diameter] (export/export! deps selection t/default-priority directory
-                                              (fn [{:keys [database]} entry source] (geometry/bytes! database diameter entry source))))]
+                                              (fn [{:keys [database]} entry source] (geometry/bytes! deps database diameter entry source))))]
     (try
       (is (:loadout (loadouts/put! store record :create)))
       (is (:loadout (loadouts/put! store (assoc record :loadout/id id2 :loadout/name "Second" :loadout/extras {}) :create)))

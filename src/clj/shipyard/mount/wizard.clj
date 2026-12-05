@@ -222,6 +222,7 @@
        mount-id (assoc :mount-id (name mount-id))
        kind (assoc :kind kind)
        (get params "stand-depth") (assoc :stand-depth (get params "stand-depth"))
+       (contains? params "stand-diameter") (assoc :stand-diameter (get params "stand-diameter"))
        capacity (assoc :capacity capacity)
        (get params "split-direction") (assoc :split-direction (keyword (get params "split-direction")))
        twist-deg (assoc :twist-deg twist-deg)
@@ -240,6 +241,7 @@
   (cond-> {:mount-id (some-> (:mount/id mount) (name))
            :kind (:mount/kind mount)}
     (:mount/stand-depth mount) (assoc :stand-depth (:mount/stand-depth mount))
+    (:mount/stand-diameter mount) (assoc :stand-diameter (:mount/stand-diameter mount))
     (:mount/cut mount) (assoc :cut-kind (get-in mount [:mount/cut :kind])
                               :cut-depth (get-in mount [:mount/cut :depth])
                               :cut-diameter (get-in mount [:mount/cut :diameter])
@@ -354,6 +356,11 @@
                    (and depth (<= 0.1 depth 100)))))
        {:error "Stand socket depth must be between 0.1 and 100 mm."}
 
+       (and (= :stand kind) (not (str/blank? (get params "stand-diameter")))
+            (not (let [diameter (math/parse-finite-double (get params "stand-diameter"))]
+                   (and diameter (<= 0.1 diameter 100)))))
+       {:error "Stand socket diameter must be between 0.1 and 100 mm, or blank to preserve the original geometry."}
+
        (:error cutting) cutting
 
        (and (contains? params "alignment-axis") (nil? alignment-axis))
@@ -420,6 +427,8 @@
                      (assoc :mount/outline (or (:mount/outline source-frame) (:mount/outline existing-base)))
                      (and (not= :stand kind) (:cut cutting)) (assoc :mount/cut (:cut cutting))
                      (= :stand kind) (assoc :mount/stand-depth (math/parse-finite-double (get params "stand-depth")))
+                     (and (= :stand kind) (not (str/blank? (get params "stand-diameter"))))
+                     (assoc :mount/stand-diameter (math/parse-finite-double (get params "stand-diameter")))
                      (= :socket kind) (assoc :mount/accepts accepts
                                              :mount/capacity capacity)
                      (and (= :socket kind) (> capacity 1)) (assoc :mount/split split-data)

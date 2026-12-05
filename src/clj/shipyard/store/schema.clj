@@ -11,7 +11,7 @@
                [:store/key :settings/library-root :scan/root :scan/part-id :scan/mesh-key
                 :library/root :part/id :part/name :part/bundle :part/class
                 :part/name-override :part/bundle-override :part/class-override
-                :part/mesh-key :source/path :mesh/sha :layer/id :layer/name :layer/preview-name
+                :mount/stand-source-hash :part/mesh-key :source/path :mesh/sha :layer/id :layer/name :layer/preview-name
                 :color-preset/name :scheme/name :ship/name :loadout/name :fleet/name :vocabulary/value])
    (attributes :db.type/uuid
                [:library/id :part/uid :mount/uid :scheme/id :ship/id :loadout/id :fleet/id])
@@ -29,7 +29,7 @@
                 :mount/origin :mount/mirror-id :mount/alignment-axis :source/variant :vocabulary/field])
    (attributes :db.type/data
                [:settings/mount-cut-defaults :scan/escort-analysis :part/orientation :mount/pos :mount/axis :mount/roll :mount/magnet
-                :mount/stand-depth :mount/facet :mount/split :mount/cut :mount/outline :mount/mirror-plane :mount/mirror-offset :chunk/payload
+                :mount/stand-depth :mount/stand-diameter :mount/facet :mount/split :mount/cut :mount/outline :mount/mirror-plane :mount/mirror-offset :chunk/payload
                 :slot/path :target/path :layer/preview-color :material/base :material/metalness
                 :material/roughness :material/glow :material/paint :paint/fields])
    (attributes :db.type/ref

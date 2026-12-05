@@ -36,7 +36,7 @@
   (when-not (wizard/valid-frame? frame)
     (throw (ex-info "Choose a valid current mount frame." {})))
   (let [outline (or outline (:mount/outline frame))
-        _ (when (and cut (not (seq outline)))
+        _ (when (and cut (not= :cylinder (:kind cut)) (not (seq outline)))
             (throw (ex-info "The selected triangles do not have a supported boundary." {})))
         mount (cond-> (assoc frame :mount/capacity capacity)
                 outline (assoc :mount/outline outline)

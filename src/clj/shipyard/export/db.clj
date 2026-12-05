@@ -8,6 +8,7 @@
             [shipyard.catalog.db :as catalog]
             [shipyard.export.transforms :as transforms]
             [shipyard.library.index :as index]
+            [shipyard.library.sources :as sources]
             [shipyard.loadout.db :as loadouts]
             [shipyard.part-browser.variants :as variants])
   (:import [java.nio.file Files]
@@ -38,16 +39,6 @@
       (locking store-lock
         (snapshot-value! deps selection priority)))))
 
-(defn source-path! [root {:keys [path size mtime]}]
-  (transforms/source-path path)
-  (let [root (fs/real-path root) file (fs/path root path)]
-    (when-not (and (fs/regular-file? file)
-                   (fs/starts-with? (fs/real-path file) root)
-                   (= size (fs/size file))
-                   (= mtime (fs/file-time->millis (fs/last-modified-time file))))
-      (throw (ex-info (str "Source changed or is outside the library: " path ". Rescan and retry.") {:path path})))
-    file))
-
 (defn- csv [value]
   (str "\"" (str/replace (str value) "\"" "\"\"") "\""))
 
@@ -71,8 +62,8 @@
       (try
         (with-open [zip (ZipOutputStream. (io/output-stream (fs/file temp)))]
           (doseq [entry files]
-            (let [source (source-path! root entry) bytes (bytes! entry source)]
-              (source-path! root entry)
+            (let [source (sources/file! root entry) bytes (bytes! entry source)]
+              (sources/file! root entry)
               (.putNextEntry zip (ZipEntry. ^String (:archive-path entry)))
               (.write zip ^bytes bytes)
               (.closeEntry zip)))
@@ -81,7 +72,7 @@
             (.write zip (.getBytes (str "path,variant,quantity\r\n"
                                         (str/join "" (map #(str (csv (last (str/split (:archive-path %) #"/"))) "," (name (:variant %)) "," (:quantity %) "\r\n") entries))) "UTF-8"))
             (.closeEntry zip)))
-        (doseq [entry files] (source-path! root entry))
+        (doseq [entry files] (sources/file! root entry))
         (Files/createLink target temp)
         (str target)
         (finally (Files/deleteIfExists temp))))))

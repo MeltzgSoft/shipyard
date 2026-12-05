@@ -392,13 +392,14 @@ bytes, uses the existing mesh cache, computes backend paint topology and deletes
 temporary source. The viewport receives its own topology URL for this read-only mesh;
 no preview source is registered in the durable library or scan index.
 
-Stand mounts use `:mount/kind :stand` and `:mount/stand-depth`, plus the existing
-source-space orthonormal frame. Their position is the socket opening and their positive
-axis points outward. Export subtracts a circular cutter inward by the authored depth
-with the existing solid geometry pipeline. The
-optional diameter is in mm. Preview and archive generation call `export.geometry/bytes!`
-with the same variant and dimensions. An unset diameter copies source bytes unchanged.
-No assembly slot is generated for a stand mount.
+Stand mounts use `:mount/kind :stand`, `:mount/stand-depth` and optional
+`:mount/stand-diameter`, plus the source-space orthonormal frame. Their position is
+the socket opening and their positive axis points outward. The existing solid
+geometry pipeline subtracts a circular cutter inward by the authored depth. Preview
+and archive generation use `stand.db` with identical effective dimensions. A nil
+export override uses saved sizing; an unsized legacy stand copies original geometry.
+Saved artifacts, safe variant registration and atomic authoring are described under
+“Authored stand sizing and derived variants” below. No assembly slot is generated.
 
 Refs to shared parts, layers, content, schemes and targets are not components. Deleting
 owned children must not delete their shared references. Deleted schemes/layers remain
@@ -1922,6 +1923,41 @@ Triangle order is derived cache state and may change when the STL or mesh pipeli
 changes. A confirmed mount therefore retains its selected facet only as
 `{:mesh-key ... :indices [...]}`: the entries are ignored unless the current mesh key
 matches and can always be regenerated from the static tier-0 mesh.
+
+#### Authored stand sizing and derived variants
+
+`shipyard.stand.transforms` chooses effective physical cylinder cuts: nil export
+width uses `:mount/stand-diameter`; an explicit width overrides each stand. Depth
+remains `:mount/stand-depth`. Both are finite 0.1–100 mm values. Saved stands retain
+`:mount/stand-source-hash` to reject a replaced authoring source.
+
+`shipyard.stand.db` resolves registered source entities by durable owner, reads
+fresh contained originals, and transfers cutters using `mesh.source-alignment`.
+Facet ordinals never transfer between variants. Recognized generated pitting is
+replayed with stand cuts in one Boolean pass from the original: the ordinary pitting
+recipe must exactly reproduce the target STL hash first. This avoids feeding Boolean
+output with triangle junctions back through strict closed-input validation; arbitrary
+imported pitted files receive no exemption. Immutable resized STLs live in
+`stand-variants/<part-uid>/<definition-hash>.stl` beside the store directory. Keys
+include the original reference and target byte hashes, physical cuts and algorithm
+version. Identical sources can share an artifact. Cache misses regenerate from
+originals; no source path, source entity or canonical mesh is replaced.
+
+`pitting.db/save!` prepares every registered resized variant before committing
+mount definitions. A prospective regenerated pitted STL participates before its
+existing compensating publication transaction. Source stamps and authoring revision
+are checked before activation. Failure removes newly prepared artifacts; successful
+activation prunes obsolete per-part artifacts on a best-effort basis. A crash may
+leave unreferenced cache files, never partially activated mount definitions.
+
+HTTP stand saves run on the bounded preparation worker. Poll results are admitted
+only for their initiating workspace activation, part selection and source. The
+mount form's backend wire preview shares cylinder geometry with subtraction.
+`stand.preview` prepares read-only resized variants with source/revision guards and
+separate ephemeral mesh identities; the mount inspector and region painter retain
+original face/paint identity. The Ship Browser export worker uses the same stand
+boundary, with nil meaning saved sizing and an explicit diameter a transient
+original-based override. Assembly continues to use its canonical authoring mesh.
 
 #### Mount face trimming
 

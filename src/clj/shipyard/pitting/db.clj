@@ -7,7 +7,8 @@
             [shipyard.library.index :as index]
             [shipyard.store.db :as store]
             [shipyard.mesh.stl :as stl]
-            [shipyard.pitting.geometry :as geometry])
+            [shipyard.pitting.geometry :as geometry]
+            [shipyard.stand.db :as stand])
   (:import [java.nio.file Files CopyOption StandardCopyOption]
            [java.nio.file.attribute FileAttribute]))
 
@@ -52,18 +53,30 @@
       (finally (when (and backup (not @keep-backup?)) (Files/deleteIfExists backup))))
     (index/record-variant! library part-id :unsupported-pitted)))
 
+(defn- with-stand-sizing! [deps part-id mounts prospective publish!]
+  (let [prepared (stand/prepare-save! deps part-id mounts prospective)]
+    (try
+      (stand/validate! deps prepared)
+      (let [result (publish! (:mounts prepared))]
+        (stand/committed! prepared)
+        result)
+      (catch Throwable failure
+        (try (stand/discard! prepared) (catch Throwable rollback (.addSuppressed failure rollback)))
+        (throw failure)))))
+
 (defn save!
-  "Generate before committing mount changes. Failed generation preserves both
-  durable mounts and prior output. Publish mounts and observed variant facts in
-  one transaction; compensate output replacement if that transaction fails."
-  [{:keys [catalog library]} part-id mounts expected-revision]
+  "Prepare all stand-sized variants before changing durable authoring or pitted
+  output. Originals stay intact; failed generation/publication preserves the old
+  definitions and artifacts. Existing pitting still publishes transactionally."
+  [{:keys [catalog library] :as deps} part-id mounts expected-revision]
   (let [library-lock (:state library)]
     (locking library-lock
       (let [part (:part (catalog/part-context! catalog part-id))
             previous (:part/mounts part)
             regenerate? (some :mount/cut (concat mounts previous))]
         (if-not regenerate?
-          (catalog/save-authoring! catalog part-id {:mounts mounts :expected-revision expected-revision})
+          (with-stand-sizing! deps part-id mounts nil
+            #(catalog/save-authoring! catalog part-id {:mounts % :expected-revision expected-revision}))
           (let [source (or (index/fresh-source-file! library part-id)
                            (throw (ex-info "The source STL changed. Reopen the part before generating cuts." {})))
                 target (target-file source)
@@ -81,5 +94,6 @@
               (with-open [out (io/output-stream (.toFile staging))] (.write out ^bytes bytes))
               (when-not (index/fresh-source-file! library part-id)
                 (throw (ex-info "The source STL changed during generation. Reopen the part and retry." {})))
-              (publish! {:catalog catalog :library library} part-id mounts expected-revision staging target)
+              (with-stand-sizing! deps part-id mounts {:variant :unsupported-pitted :bytes bytes}
+                #(publish! deps part-id % expected-revision staging target))
               (finally (Files/deleteIfExists staging)))))))))

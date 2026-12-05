@@ -1,7 +1,8 @@
 (ns shipyard.export.transforms-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [shipyard.export.transforms :as t]))
+            [shipyard.export.transforms :as t]
+            [shipyard.library.source-path :as source-path]))
 
 (deftest inventory
   (is (= {"hull" 2 "gun" 7 "stand" 2}
@@ -24,9 +25,9 @@
       (is (thrown? clojure.lang.ExceptionInfo (t/plan classes parts [] t/default-priority))))))
 
 (deftest source-path
-  (is (= "Bundle/Hull/supported.stl" (t/source-path "Bundle/Hull/supported.stl")))
+  (is (= "Bundle/Hull/supported.stl" (source-path/relative "Bundle/Hull/supported.stl")))
   (doseq [path ["../x.stl" "/x.stl" "a//x.stl" "a/./x.stl" "C:/x.stl" "a\\x.stl" "//server/share/x.stl"]]
-    (is (thrown? clojure.lang.ExceptionInfo (t/source-path path)))))
+    (is (thrown? clojure.lang.ExceptionInfo (source-path/relative path)))))
 
 (deftest priority-and-move
   (is (t/priority? t/default-priority))

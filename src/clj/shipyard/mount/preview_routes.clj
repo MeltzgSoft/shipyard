@@ -3,6 +3,7 @@
             [shipyard.settings.db :as settings]
             [shipyard.math :as math]
             [shipyard.mount.preview :as preview]
+            [shipyard.stand.transforms :as stand]
             [shipyard.mount.facet-input :as facet-input]
             [shipyard.mount.preview-db :as drafts]
             [shipyard.mount.preview-wire :as wire]
@@ -15,7 +16,8 @@
 (def vec3 [:vector {:min 3 :max 3} finite])
 (def indices facet-input/indices-schema)
 (def cut-schema
-  [:or [:map {:closed true} [:kind [:= :pit]] [:depth positive] [:diameter positive]]
+  [:or [:map {:closed true} [:kind [:= :cylinder]] [:depth [:and positive [:<= 100]]] [:diameter [:and positive [:<= 100]]]]
+   [:map {:closed true} [:kind [:= :pit]] [:depth positive] [:diameter positive]]
    [:map {:closed true} [:kind [:= :recess]] [:depth positive] [:border [:and finite [:>= 0]]]]])
 (def draft-schema
   [:map {:closed true}
@@ -81,7 +83,8 @@
 
 (defn- prepare-saved! [mounts mesh-key]
   {:bytes (wire/encode {:cuts (vec (mapcat preview/lines
-                                           (filter #(= mesh-key (get-in % [:mount/cut :mesh-key])) mounts)))})
+                                           (concat (filter #(= mesh-key (get-in % [:mount/cut :mesh-key])) mounts)
+                                                   (stand/cuts (filter #(= mesh-key (:mount/stand-source-hash %)) mounts) nil))))})
    :content-type "application/octet-stream"})
 
 (defn saved! [{:keys [preparation catalog]} {{:keys [query]} :parameters}]

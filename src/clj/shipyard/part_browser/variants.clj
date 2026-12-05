@@ -56,22 +56,31 @@
                    (= (:mtime entry) (fs/file-time->millis (fs/last-modified-time source))))
       (throw (ex-info "A variant file changed. Rescan the library and retry." {})))))
 
+(defn register-preview!
+  "Register a trusted server-resolved original or derived file, never an authoring source."
+  [{:keys [library jobs]} id source]
+  (let [state (:state library) source (fs/file source)
+        stamp {:size (fs/size source) :mtime (fs/file-time->millis (fs/last-modified-time source))}]
+    (locking state
+      (let [unchanged? (and (= source (get-in @state [:source-files id]))
+                            (= stamp (select-keys (get-in @state [:entries id]) [:size :mtime])))]
+        (swap! state (fn [current]
+                       (-> current
+                           (assoc-in [:source-files id] source)
+                           (assoc-in [:entries id] (merge stamp (when unchanged? (get-in current [:entries id])))))))
+        (when-not unchanged? (jobs/forget! jobs id))
+        id))))
+
 (defn preview-source!
-  "Register an exact library file for guarded preview preparation, never for authoring."
-  [{:keys [catalog library jobs]} key]
+  "Register an exact original library file for guarded preview preparation."
+  [{:keys [catalog library] :as deps} key]
   (let [state (:state library)]
     (locking state
       (when-let [entry (file! catalog key)]
         (let [root (index/root! library) source (fs/file (safe-path! root (:path entry)))
-              id (str "library-file-" key) stamp (select-keys entry [:size :mtime])
-              unchanged? (and (= source (get-in @state [:source-files id]))
-                              (= stamp (select-keys (get-in @state [:entries id]) [:size :mtime])))]
+              id (str "library-file-" key)]
           (fresh-file! root entry)
-          (swap! state (fn [current]
-                         (-> current
-                             (assoc-in [:source-files id] source)
-                             (assoc-in [:entries id] (merge stamp (when unchanged? (get-in current [:entries id])))))))
-          (when-not unchanged? (jobs/forget! jobs id))
+          (register-preview! deps id source)
           {:id id :entry entry})))))
 
 (defn- relocate! [root moves publish!]

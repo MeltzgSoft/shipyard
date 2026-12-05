@@ -1,6 +1,7 @@
 (ns shipyard.export.transforms
   "Pure print inventory and per-part source selection."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [shipyard.library.source-path :as source-path]))
 
 (def default-priority [:unsupported-pitted :unsupported :supported])
 
@@ -18,14 +19,6 @@
             (merge-with +' counts
                         (frequencies (cons (:loadout/hull record) (vals (:loadout/slots record))))
                         (:loadout/extras record))) {} classes))
-
-(defn source-path [path]
-  (let [segments (str/split path #"/" -1)]
-    (when (or (str/blank? path) (str/includes? path "\\")
-              (str/includes? path ":") (some #{"" "." ".."} segments)
-              (some #(Character/isISOControl ^char %) path))
-      (throw (ex-info "Unsafe library-relative source path." {:path path})))
-    path))
 
 (defn- safe-name [value]
   (let [label (-> (str value) (str/replace #"[\\/\p{Cntrl}:*?\"<>|]" "-")
@@ -55,7 +48,7 @@
                   source (some #(first (get by-variant %)) priority)]
               (when-not source
                 (throw (ex-info (str "No available source variant for " id ". Rescan the library.") {:part-id id})))
-              (source-path (:path source))
+              (source-path/relative (:path source))
               (assoc source :part-id id :quantity quantity
                      :ship-id (:loadout/id record) :ship-name (:loadout/name record) :ship-directory directory
                      :archive-path (str directory "/" quantity "x-" (get labels id) "-" (name (:variant source)) ".stl"))))

@@ -16,8 +16,8 @@
    [:p (str (count selection) " selected")]
    [:form {:method "post" :action "/ships/export" :hx-post "/ships/export" :hx-sync "#workspace-navigation:queue all" :hx-target "#detail"}
     [:label "Export directory" [:input {:name "directory" :value (or directory "") :required true}]]
-    [:label "Stand socket diameter (mm)" [:input {:type "number" :name "diameter" :value (or diameter "") :min "0.1" :max "100" :step "any"}]]
-    [:p "Leave diameter blank to preserve the original sockets."]
+    [:label "Stand socket diameter override (mm)" [:input {:type "number" :name "diameter" :value (or diameter "") :min "0.1" :max "100" :step "any"}]]
+    [:p "Leave the override blank to use each stand’s saved diameter. An override changes only this preview/export; original STL files stay intact."]
     [:h3 "Variant priority"]
     (for [[i variant] (map-indexed vector (or priority transforms/default-priority))]
       [:div [:span (name variant) " "]

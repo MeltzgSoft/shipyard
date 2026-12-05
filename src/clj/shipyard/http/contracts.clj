@@ -78,6 +78,8 @@
    [:part-id string?]
    [:mount-id string?]
    [:kind string?]
+   [:stand-depth {:optional true} [:string {:max 32}]]
+   [:stand-diameter {:optional true} [:string {:max 32}]]
    [:alignment-axis {:optional true} string?]
    [:facet-indices {:optional true} [:fn facet-input/valid-input?]]
    [:face-rule {:optional true} [:enum "adjacent" "seed"]]

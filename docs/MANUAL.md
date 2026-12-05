@@ -960,16 +960,30 @@ These parts do not appear on the model and need no plug or socket. **Save change
 saves the inventory with the class. Duplicating a class retains its inventory extras.
 
 For adjustable stand sockets, open the part's mount wizard, pick the opening face,
-choose kind **stand**, and enter **Stand socket depth (mm)** inward from that face. The mount's axis points outward. Save the mount.
-Stand mounts are cutting locations and do not add assembly slots.
+choose kind **stand**, and enter **Stand socket depth (mm)** inward from that face.
+The mount's axis points outward. Optionally enter **Stand socket diameter (mm)**;
+the viewport shows the proposed cylinder. Both dimensions support 0.1–100 mm.
+**Save mount** or **Save changes** prepares this socket on every variant while
+preserving the original STLs. Stand mounts do not add assembly slots.
 
-In export controls, enter **Stand socket diameter (mm)** and choose **Preview model**
-for a part to inspect the actual selected variant with the cylindrical hole cut into
-it. The preview and exported STL use the same dimensions. Leave the diameter blank to
-keep original sockets. The cut removes material; it can widen an existing hole but
-cannot shrink one. Depth and diameter each support 0.1–100 mm. Cutting requires a
-closed, consistently wound source mesh; repair invalid source STLs before retrying.
-**Review choices** refreshes the inventory after correcting an error.
+After saving, use **Preview saved unsupported**, **Preview saved supported**, or the
+other variant buttons in Mounts to inspect the actual resized model. **Back to mount
+authoring** returns to the original mesh for face selection and painting. Edit the
+mount to change its diameter, or clear the diameter to remove its saved resizing.
+Edits regenerate from originals, so they can reduce a previous authored enlargement.
+
+Export uses saved sizing when **Stand socket diameter override (mm)** is blank.
+Enter a diameter there to override all stand sockets for that export; **Preview
+model** shows the actual chosen variant with the override. Export overrides do not
+change saved mounts. Legacy stand mounts without a saved diameter keep their
+original geometry unless an override is entered.
+
+Cuts remove material and cannot fill an existing opening in an original STL. Cutting
+requires closed, consistently wound meshes. Rotated supported models need a safe
+alignment with the original authoring source. If a variant cannot be aligned or cut,
+the entire save fails and keeps the previous mounts and saved resized models. Repair
+the source variant or correct its grouping before retrying. **Review choices**
+refreshes export inventory after correcting an error.
 
 Export selection and options remain available during filtering and workspace round
 trips, and reset when the application restarts. Export work runs in the background.

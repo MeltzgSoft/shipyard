@@ -707,17 +707,22 @@
 
 (defn- cut-preview-mount [frame]
   (when-let [form (.querySelector js/document ".mount-wizard__form")]
-    (when (checked? form "input[name=create-pitted]")
-      (let [params (into {"create-pitted" "true"}
-                         (map (fn [field] [field (input-value form (str "[name=" field "]"))])
-                              ["cut-kind" "cut-depth" "cut-diameter" "cut-border"]))
-            cutting (cut/request params (keyword (input-value form "[name=kind]")))
-            source (frame-from-form form)
-            capacity (or (math/parse-finite-double (input-value form "[name=capacity]")) 1)]
-        (when (:cut cutting)
-          (assoc frame :mount/cut (:cut cutting) :mount/outline (:mount/outline source)
-                 :mount/capacity (if (= "socket" (input-value form "[name=kind]")) capacity 1)
-                 :mount/split (split/metadata-for source frame (keyword (or (input-value form "[name=split-direction]") "horizontal")))))))))
+    (if (= "stand" (input-value form "[name=kind]"))
+      (let [diameter (math/parse-finite-double (input-value form "[name=stand-diameter]"))
+            depth (math/parse-finite-double (input-value form "[name=stand-depth]"))]
+        (when (and diameter depth (<= 0.1 diameter 100) (<= 0.1 depth 100))
+          (assoc frame :mount/capacity 1 :mount/cut {:kind :cylinder :diameter diameter :depth depth})))
+      (when (checked? form "input[name=create-pitted]")
+        (let [params (into {"create-pitted" "true"}
+                           (map (fn [field] [field (input-value form (str "[name=" field "]"))])
+                                ["cut-kind" "cut-depth" "cut-diameter" "cut-border"]))
+              cutting (cut/request params (keyword (input-value form "[name=kind]")))
+              source (frame-from-form form)
+              capacity (or (math/parse-finite-double (input-value form "[name=capacity]")) 1)]
+          (when (:cut cutting)
+            (assoc frame :mount/cut (:cut cutting) :mount/outline (:mount/outline source)
+                   :mount/capacity (if (= "socket" (input-value form "[name=kind]")) capacity 1)
+                   :mount/split (split/metadata-for source frame (keyword (or (input-value form "[name=split-direction]") "horizontal"))))))))))
 
 (defn- preview-object [^js obj {:keys [facet-indices frame]} mirror]
   (let [selected (some-> (.querySelector js/document ".mount-wizard__form select[name=alignment-axis]") (.-value) (keyword))
@@ -842,6 +847,7 @@
           brush-stroke? loading/*brush-stroke?*
           form (mount-face-brush/form!)
           mount (cut-preview-mount frame)
+          has-selection? (or (seq facet-indices) (= :cylinder (get-in mount [:mount/cut :kind])))
           border (when (mount-face-brush/enabled?) (mount-face-brush/border-indices))
           owner (or (when form (.-mountPreviewOwner form)) (str (random-uuid)))
           request (swap! cut-request inc)
@@ -853,18 +859,18 @@
         (reset! cut-owner owner)
         (when-let [controller @cut-controller] (preparation/cancel! controller))
         (js/clearTimeout @cut-timer)
-        (when-not (and (seq facet-indices) (or mount border))
+        (when-not (and has-selection? (or mount border))
           (cancel-cut-request! owner request))
-        (when (and (seq facet-indices) (or mount border))
+        (when (and has-selection? (or mount border))
           (reset! cut-timer
                   (js/setTimeout
                    (fn []
                      (when (current?)
                        (let [body (cond-> {:part-id part-id :mesh-key mesh-key :owner owner :sequence request
                                            :frame (select-keys frame [:mount/pos :mount/axis :mount/roll])
-                                           :indices (vec facet-indices)
                                            :capacity (or (:mount/capacity mount) 1)
                                            :direction (keyword (or (input-value form "[name=split-direction]") "horizontal"))}
+                                    (seq facet-indices) (assoc :indices (vec facet-indices))
                                     (input-value form "[name=face-rule]") (assoc :face-rule (keyword (input-value form "[name=face-rule]")))
                                     (input-value form "[name=face-seam]") (assoc :face-seam (js/Number (input-value form "[name=face-seam]")))
                                     (input-value form "[name=face-angle]") (assoc :face-angle (js/Number (input-value form "[name=face-angle]")))
@@ -886,7 +892,7 @@
                                                      :failed! (fn [_] (swap! preview assoc :preparation :failed))}))))) 100)))))))
 
 (defn- prepare-interfaces! [{:keys [interfaces current active activation]} mounts]
-  (when (some :mount/cut mounts)
+  (when (some #(or (:mount/cut %) (:mount/stand-diameter %)) mounts)
     (let [{:keys [part-id mesh-key object source]} @interfaces
           generation @activation
           current? #(and @active (= generation @activation) (= source (:source @interfaces))

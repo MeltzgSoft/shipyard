@@ -383,3 +383,14 @@
     (is (= 3.5 (:stand-depth (wizard/mount-values (:mount result)))))
     (doseq [depth [nil "0" "-1" "NaN" "101"]]
       (is (:error (wizard/save-request (assoc request "stand-depth" depth) []))))))
+
+(deftest stand-diameter-is-optional-bounded-and-round-trips
+  (let [request (params {"mount-id" "stand" "kind" "stand" "stand-depth" "3.5"})]
+    (doseq [blank [nil "" " "]]
+      (is (nil? (get-in (wizard/save-request (assoc request "stand-diameter" blank) []) [:mount :mount/stand-diameter]))))
+    (doseq [width ["0.1" "4.25" "100"]]
+      (let [mount (:mount (wizard/save-request (assoc request "stand-diameter" width) []))]
+        (is (= (parse-double width) (:mount/stand-diameter mount)))
+        (is (= (:mount/stand-diameter mount) (:stand-diameter (wizard/mount-values mount))))))
+    (doseq [width ["0" "-1" "NaN" "Infinity" "101" "bad"]]
+      (is (:error (wizard/save-request (assoc request "stand-diameter" width) []))))))

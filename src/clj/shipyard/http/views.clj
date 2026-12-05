@@ -290,6 +290,14 @@
       [:div.detail__tab-panel {:data-detail-panel "mounts" :role "tabpanel" :hidden (not= active-tab "mounts")}
        (interface-legend part)
        (mount-list part)
+       (when (seq (:part/stand-previews part))
+         [:section
+          [:p "Preview saved sizing on each variant:"]
+          (for [{:keys [key variant]} (:part/stand-previews part)]
+            [:button (merge workspace-views/transition-attrs
+                            {:type "button" :data-stand-variant (name variant) :data-workspace-transition true
+                             :hx-get (str "/workspace/browse?variant-file=" key) :hx-target "#detail"})
+             (str "Preview saved " (name variant))])])
        [:div#mount-authoring.mount-wizard
         {:data-part-id (:part/id part)
          :data-mesh-key mesh-key
@@ -416,6 +424,10 @@
       [:input {:type "number" :name "stand-depth" :min "0.1" :max "100" :step "0.1"
                :value (or (:stand-depth values) 3)}]
       [:span.mount-wizard__hint "For stand mounts, pick the opening face. Depth cuts inward from that face, opposite its outward normal."]]
+     [:label.mount-wizard__field {:data-stand-only true :hidden (not= :stand kind)} "Stand socket diameter (mm)"
+      [:input {:type "number" :name "stand-diameter" :min "0.1" :max "100" :step "any"
+               :value (:stand-diameter values)}]
+      [:span.mount-wizard__hint "Optional. Save prepares this cylindrical socket on every variant and preserves original STLs. Preview each saved variant below; export can override the diameter."]]
      [:label.mount-wizard__roles (socket-only-attrs kind) "Accepts"
       [:select {:name "accepts" :disabled (= :plug kind)}
        (for [{:keys [id label]} sorted-profiles]
