@@ -174,23 +174,28 @@ for ten seconds, runs the whole-library canary with four threads, and writes `be
 bundle first (`npx shadow-cljs compile viewport`). Use `--viewport-mode swiftshader` only
 for a CPU-renderer comparison; it does not measure the hardware viewport budget.
 
-The supported-variant alignment spike is an on-demand, read-only probe over original
-`unsupported.stl` / `supported.stl` pairs. It samples distinctive surviving triangles
-to propose a rigid transform despite added supports, and reports insufficient evidence
-or conflicting correspondence rather than silently choosing a pose. Its `:candidate`
-result is experimental evidence, not permission to publish a supported-pitted model.
-The probe writes only the explicit EDN report; it does not write source files, generated
-variants or application metadata. It is not wired into mount saving or export.
+The source-variant alignment probe is an on-demand, read-only check over original
+`unsupported.stl` / `supported.stl` pairs. The shared backend
+`shipyard.mesh.source-alignment/resolve-transform` first checks shared coordinates,
+then proposes a proper rigid transform from surviving scalene triangles when needed.
+Admission additionally requires 98% coverage of 512 area-weighted source surface
+samples within 0.03 mm and matching source-axis extrema, using a target triangle BVH.
+Inadequate, ambiguous or incomplete evidence is rejected; there is no silent identity
+fallback. Conservative rejection is possible for extensively remeshed/cut sources.
+An `:aligned` result validates this geometric registration, not Boolean validity or
+permission to publish a supported-pitted model. Originals and application metadata
+remain unchanged; the probe writes only the explicit EDN report.
 
 ```bash
 clojure -J-Xmx2g -M:dev -m shipyard.supported-spike /tmp/supported-alignment.edn "/path/to/part" "/path/to/another-part"
-clojure -J-Xmx2g -M:dev -e '(load-file "test/clj/shipyard/fixtures.clj") (load-file "test/spike/shipyard/supported_spike/alignment_test.clj") (let [r (clojure.test/run-tests (quote shipyard.supported-spike.alignment-test))] (System/exit (if (zero? (+ (:fail r) (:error r))) 0 1)))'
+clojure -M:test --focus shipyard.mesh.source-alignment-test --focus shipyard.mesh.source-alignment-geometry-test
 ```
 
-The separate spike tests cover arbitrary three-axis rotation/translation, extra support
-faces, rejection of inadequate/repeated correspondence, and pit/recess transfer with
-preserved support volume. They are explicitly invoked above and are not part of the
-ordinary product test suites. Results and implementation gaps are tracked in #241.
+The tests run in the ordinary unit suite. They cover arbitrary three-axis
+rotation/translation, supports, global coverage beyond local matches, rejection
+controls and pit/recess frame transfer preserving support volume. Production
+supported-pitted publication remains follow-on work in #241. Stand resizing across
+variants uses this foundation in #295, stacked on export #285.
 
 The paint preparation responsiveness probe uses a deterministic 36,480-triangle hull
 with repeated assembly parts and records cold/warm buffer preparation time and the

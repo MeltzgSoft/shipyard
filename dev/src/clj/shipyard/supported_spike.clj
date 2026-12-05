@@ -4,14 +4,14 @@
             [clojure.pprint :as pprint]
             [clojure.java.io :as io]
             [shipyard.mesh.stl :as stl]
-            [shipyard.supported-spike.alignment :as alignment]))
+            [shipyard.mesh.source-alignment :as alignment]))
 
 (defn probe! [part-directory]
   (let [started (System/nanoTime)
         directory (fs/path part-directory)
         source (stl/parse-file! (fs/file directory "unsupported.stl"))
         target (stl/parse-file! (fs/file directory "supported.stl"))]
-    (assoc (alignment/align source target) :part-directory (str directory)
+    (assoc (alignment/resolve-transform source target) :part-directory (str directory)
            :elapsed-ms (/ (- (System/nanoTime) started) 1.0e6))))
 
 (defn -main [output & directories]

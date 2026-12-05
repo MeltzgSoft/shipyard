@@ -1,6 +1,6 @@
-(ns shipyard.supported-spike.alignment-test
+(ns shipyard.mesh.source-alignment-geometry-test
   (:require [clojure.test :refer [deftest is testing]]
-            [shipyard.supported-spike.alignment :as alignment]
+            [shipyard.mesh.source-alignment :as alignment]
             [shipyard.geom :as geom]
             [shipyard.math :as math]
             [shipyard.part.orientation :as orientation]

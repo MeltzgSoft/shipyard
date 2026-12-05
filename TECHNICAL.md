@@ -642,6 +642,21 @@ expanded file rows open exact supported or pitted meshes in a read-only inspecto
 Import review may use a supported file for a thumbnail;
 that staging-only source does not make the part eligible for orientation or assembly.
 
+### Source-variant registration
+
+`mesh.source-alignment` owns proper rigid registration between original STL coordinate
+frames. Distinctive scalene triangle correspondences propose a rotation/translation;
+physical cut frames and outlines are transformed without carrying source facet IDs or
+mesh-key provenance into another mesh. Shared-coordinate identity is admitted only
+after geometric validation. A target triangle BVH checks 512 area-weighted source
+surface samples at 0.03 mm, requiring 98% coverage plus the six source-axis extrema.
+The validator rejects insufficient, contradictory or ambiguous correspondence and
+inadequate whole-model coverage. It can conservatively reject remeshed or substantially
+cut variants; callers must surface that failure and preserve prior authoring/outputs,
+not fall back to identity. Registration is independent of closed-solid validation and
+of multi-output publication. It owns no global cache or mutable state; consumers key
+any cached result against both exact source identities and physical definitions.
+
 ### 5.4 Incremental index
 
 **Never hash 19 GB at startup.** SPEC §7 specifies content-addressed mesh caching, but
